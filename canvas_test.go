@@ -8,14 +8,13 @@ import (
 )
 
 func TestDrawing(t *testing.T) {
-
-	p := parliament.NewParliament(150, 10)
-
-	p.Seats = 179
-	p.Rows = 7
-
-	p.SetAngle(180)
-	if err := p.AsFile(filepath.Join(t.TempDir(), "parliament.png")); err != nil {
+	p := parliament.NewParliament(179)
+	diagram := parliament.NewSemicircleDiagram(p, parliament.SemicircleOptions{
+		Rows:        7,
+		InnerRadius: 150,
+		SeatRadius:  10,
+	})
+	if err := diagram.AsFile(filepath.Join(t.TempDir(), "parliament.png")); err != nil {
 		t.Fatal(err)
 	}
 }

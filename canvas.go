@@ -1,6 +1,7 @@
 package parliament
 
 import (
+	"fmt"
 	"image/color"
 	"io"
 )
@@ -32,6 +33,30 @@ func newCanvas(width, height int, renderer Renderer) *Canvas {
 
 func (c *Canvas) DrawCircle(x, y, r float64, cl color.Color) {
 	c.renderer.DrawCircle(x*c.scale+c.originX, c.originY-y*c.scale, r*c.scale, cl)
+}
+
+func (c *Canvas) DrawRectangle(x, y, width, height float64, cl color.Color) error {
+	renderer, ok := c.renderer.(RectangleRenderer)
+	if !ok {
+		return fmt.Errorf("renderer %T does not support rectangles", c.renderer)
+	}
+	renderer.DrawRectangle(
+		x*c.scale+c.originX,
+		c.originY-(y+height)*c.scale,
+		width*c.scale,
+		height*c.scale,
+		cl,
+	)
+	return nil
+}
+
+func (c *Canvas) DrawText(x, y float64, text string, cl color.Color) error {
+	renderer, ok := c.renderer.(TextRenderer)
+	if !ok {
+		return fmt.Errorf("renderer %T does not support text", c.renderer)
+	}
+	renderer.DrawText(x*c.scale+c.originX, c.originY-y*c.scale, text, cl)
+	return nil
 }
 
 func (c *Canvas) Save(filename string) error {

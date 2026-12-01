@@ -1,0 +1,206 @@
+package parliament
+
+import (
+	"fmt"
+	"io"
+	"math"
+	"sort"
+)
+
+// Diagram is a rendered view of shared parliament data.
+type Diagram interface {
+	AsFile(filename string) error
+	AsReader() (io.Reader, error)
+}
+
+// DiagramOptions contains settings shared by all diagram layouts.
+type DiagramOptions struct {
+	Width    int
+	Renderer Renderer
+}
+
+// SemicircleOptions controls the semicircular seating layout.
+type SemicircleOptions struct {
+	DiagramOptions
+	Rows         int
+	InnerRadius  float64
+	SeatRadius   float64
+	RowSpacing   float64
+	AngleDegrees float64
+}
+
+// BarChartOptions controls the party bar chart layout.
+type BarChartOptions struct {
+	DiagramOptions
+	MaxHeight     float64
+	Padding       float64
+	LabelHeight   float64
+	BarWidthRatio float64
+}
+
+// RectangularSeatingOptions controls the rectangular seating layout.
+type RectangularSeatingOptions struct {
+	DiagramOptions
+	Rows       int
+	SeatRadius float64
+	Spacing    float64
+}
+
+// SemicircleDiagram renders seats arranged in curved rows.
+type SemicircleDiagram struct {
+	diagramOutput
+	Data    *Parliament
+	Options SemicircleOptions
+}
+
+// BarChartDiagram renders one vertical bar for each party.
+type BarChartDiagram struct {
+	diagramOutput
+	Data    *Parliament
+	Options BarChartOptions
+}
+
+// RectangularSeatingDiagram renders seats in a row-and-column grid.
+type RectangularSeatingDiagram struct {
+	diagramOutput
+	Data    *Parliament
+	Options RectangularSeatingOptions
+}
+
+type diagramOutput struct {
+	renderer   Renderer
+	canvas     Canvas
+	renderFunc func() error
+}
+
+// NewSemicircleDiagram creates a semicircular seating diagram.
+func NewSemicircleDiagram(data *Parliament, options SemicircleOptions) *SemicircleDiagram {
+	diagram := &SemicircleDiagram{Data: data, Options: options}
+	diagram.renderFunc = diagram.render
+	return diagram
+}
+
+// NewBarChartDiagram creates a party bar chart.
+func NewBarChartDiagram(data *Parliament, options BarChartOptions) *BarChartDiagram {
+	diagram := &BarChartDiagram{Data: data, Options: options}
+	diagram.renderFunc = diagram.render
+	return diagram
+}
+
+// NewRectangularSeatingDiagram creates a rectangular seating diagram.
+func NewRectangularSeatingDiagram(data *Parliament, options RectangularSeatingOptions) *RectangularSeatingDiagram {
+	diagram := &RectangularSeatingDiagram{Data: data, Options: options}
+	diagram.renderFunc = diagram.render
+	return diagram
+}
+
+func (d *diagramOutput) AsFile(filename string) error {
+	if d.renderFunc == nil {
+		return fmt.Errorf("diagram is not configured")
+	}
+	if err := d.renderFunc(); err != nil {
+		return err
+	}
+	return d.canvas.Save(filename)
+}
+
+func (d *diagramOutput) AsReader() (io.Reader, error) {
+	if d.renderFunc == nil {
+		return nil, fmt.Errorf("diagram is not configured")
+	}
+	if err := d.renderFunc(); err != nil {
+		return nil, err
+	}
+	return d.canvas.Reader()
+}
+
+func (d *diagramOutput) setCanvas(options DiagramOptions, height int) error {
+	width, err := diagramCanvasWidth(options)
+	if err != nil {
+		return err
+	}
+	renderer := options.Renderer
+	if renderer == nil {
+		renderer = NewPNGRenderer()
+	}
+	if height < 1 {
+		height = 1
+	}
+	d.renderer = renderer
+	d.canvas = *newCanvas(width, height, renderer)
+	return nil
+}
+
+func diagramCanvasWidth(options DiagramOptions) (int, error) {
+	width := options.Width
+	if width == 0 {
+		width = 800
+	}
+	if width < 1 {
+		return 0, fmt.Errorf("canvas width must be positive")
+	}
+	return width, nil
+}
+
+func (d *diagramOutput) setCanvasWithScale(options DiagramOptions, height int, scale, originX, originY float64) error {
+	if err := d.setCanvas(options, height); err != nil {
+		return err
+	}
+	d.canvas.scale = scale
+	d.canvas.originX = originX
+	d.canvas.originY = originY
+	return nil
+}
+
+func (d *SemicircleDiagram) calculateSeats() []int {
+	rows := d.Options.Rows
+	if rows <= 0 {
+		return nil
+	}
+
+	seatsByRow := make([]int, rows)
+	if d.Data.Seats <= 0 {
+		return seatsByRow
+	}
+
+	rowSpacing := d.Options.RowSpacing
+	if rowSpacing == 0 {
+		rowSpacing = d.Options.SeatRadius * 2.5
+	}
+	angleDegrees := d.Options.AngleDegrees
+	if angleDegrees == 0 {
+		angleDegrees = 180
+	}
+	angle := angleDegrees * math.Pi / 180
+	lengths := make([]float64, rows)
+	var totalLength float64
+	for row := range lengths {
+		radius := d.Options.InnerRadius + float64(row)*rowSpacing
+		lengths[row] = radius * angle
+		totalLength += lengths[row]
+	}
+	if totalLength <= 0 {
+		return seatsByRow
+	}
+
+	type remainder struct {
+		row      int
+		fraction float64
+	}
+	remainders := make([]remainder, rows)
+	allocated := 0
+	for row, length := range lengths {
+		exact := float64(d.Data.Seats) * length / totalLength
+		seatsByRow[row] = int(math.Floor(exact))
+		allocated += seatsByRow[row]
+		remainders[row] = remainder{row: row, fraction: exact - float64(seatsByRow[row])}
+	}
+
+	sort.SliceStable(remainders, func(i, j int) bool {
+		return remainders[i].fraction > remainders[j].fraction
+	})
+	for i := 0; i < d.Data.Seats-allocated; i++ {
+		seatsByRow[remainders[i].row]++
+	}
+	return seatsByRow
+}
