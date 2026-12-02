@@ -5,6 +5,8 @@ import (
 	"io"
 	"math"
 	"sort"
+
+	"golang.org/x/image/colornames"
 )
 
 // Diagram is a rendered view of shared parliament data.
@@ -15,8 +17,9 @@ type Diagram interface {
 
 // DiagramOptions contains settings shared by all diagram layouts.
 type DiagramOptions struct {
-	Width    int
-	Renderer Renderer
+	Width          int
+	Renderer       Renderer
+	ShowCoalitions bool
 }
 
 // SemicircleOptions controls the semicircular seating layout.
@@ -46,6 +49,18 @@ type RectangularSeatingOptions struct {
 	Spacing    float64
 }
 
+// CoalitionSeatingOptions controls the rectangular seating grids per coalition.
+type CoalitionSeatingOptions struct {
+	DiagramOptions
+	Rows                    int
+	SeatsPerRow             int
+	SeatRadius              float64
+	Spacing                 float64
+	CoalitionGap            float64
+	HeaderHeight            float64
+	HideCoalitionBackground bool
+}
+
 // SemicircleDiagram renders seats arranged in curved rows.
 type SemicircleDiagram struct {
 	diagramOutput
@@ -65,6 +80,13 @@ type RectangularSeatingDiagram struct {
 	diagramOutput
 	Data    *Parliament
 	Options RectangularSeatingOptions
+}
+
+// CoalitionSeatingDiagram renders a rectangular seat grid for each coalition.
+type CoalitionSeatingDiagram struct {
+	diagramOutput
+	Data    *Parliament
+	Options CoalitionSeatingOptions
 }
 
 type diagramOutput struct {
@@ -90,6 +112,13 @@ func NewBarChartDiagram(data *Parliament, options BarChartOptions) *BarChartDiag
 // NewRectangularSeatingDiagram creates a rectangular seating diagram.
 func NewRectangularSeatingDiagram(data *Parliament, options RectangularSeatingOptions) *RectangularSeatingDiagram {
 	diagram := &RectangularSeatingDiagram{Data: data, Options: options}
+	diagram.renderFunc = diagram.render
+	return diagram
+}
+
+// NewCoalitionSeatingDiagram creates rectangular seating grids per coalition.
+func NewCoalitionSeatingDiagram(data *Parliament, options CoalitionSeatingOptions) *CoalitionSeatingDiagram {
+	diagram := &CoalitionSeatingDiagram{Data: data, Options: options}
 	diagram.renderFunc = diagram.render
 	return diagram
 }
@@ -149,6 +178,78 @@ func (d *diagramOutput) setCanvasWithScale(options DiagramOptions, height int, s
 	d.canvas.scale = scale
 	d.canvas.originX = originX
 	d.canvas.originY = originY
+	return nil
+}
+
+type coalitionSummary struct {
+	Coalition Coalition
+	Seats     int
+	members   int
+}
+
+func (p *Parliament) coalitionSummaries() []coalitionSummary {
+	summaries := make([]coalitionSummary, 0, len(p.Coalitions))
+	coalitionIndexes := make(map[CoalitionID]int, len(p.Coalitions))
+	for _, coalition := range p.Coalitions {
+		if coalition.ID == NoCoalition {
+			continue
+		}
+		coalitionIndexes[coalition.ID] = len(summaries)
+		summaries = append(summaries, coalitionSummary{Coalition: coalition})
+	}
+	for _, party := range p.Parties {
+		if index, exists := coalitionIndexes[party.CoalitionID]; exists {
+			summaries[index].members++
+			summaries[index].Seats += max(0, party.Seats)
+		}
+	}
+
+	visible := summaries[:0]
+	for _, summary := range summaries {
+		if summary.members > 0 {
+			visible = append(visible, summary)
+		}
+	}
+	sort.SliceStable(visible, func(i, j int) bool {
+		return visible[i].Coalition.Order < visible[j].Coalition.Order
+	})
+	return visible
+}
+
+func coalitionLegendHeight(count int) int {
+	if count == 0 {
+		return 0
+	}
+	return 8 + count*20
+}
+
+func (d *diagramOutput) drawCoalitionLegend(summaries []coalitionSummary, yTop int) error {
+	if len(summaries) == 0 {
+		return nil
+	}
+	rectangles, ok := d.renderer.(RectangleRenderer)
+	if !ok {
+		return fmt.Errorf("renderer %T does not support coalition legend rectangles", d.renderer)
+	}
+	text, ok := d.renderer.(LeftTextRenderer)
+	if !ok {
+		return fmt.Errorf("renderer %T does not support left-aligned coalition legend text", d.renderer)
+	}
+
+	for i, summary := range summaries {
+		name := summary.Coalition.Name
+		if name == "" {
+			name = fmt.Sprintf("Coalition %d", summary.Coalition.ID)
+		}
+		label := fmt.Sprintf("%s (%d seats)", name, summary.Seats)
+		coalitionColor := summary.Coalition.Color
+		if coalitionColor == nil {
+			coalitionColor = colornames.Grey
+		}
+		y := float64(yTop + 4 + i*20)
+		rectangles.DrawRectangle(12, y, 12, 10, coalitionColor)
+		text.DrawTextLeft(30, y+11, label, colornames.Black)
+	}
 	return nil
 }
 

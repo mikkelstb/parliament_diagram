@@ -49,6 +49,11 @@ func (r *SVGRenderer) DrawText(x, y float64, text string, cl color.Color) {
 	fmt.Fprintf(&r.circles, `<text x="%g" y="%g" fill="#%02x%02x%02x" font-family="sans-serif" font-size="13" text-anchor="middle">%s</text>`+"\n", x, y, nrgba.R, nrgba.G, nrgba.B, html.EscapeString(text))
 }
 
+func (r *SVGRenderer) DrawTextLeft(x, y float64, text string, cl color.Color) {
+	nrgba := color.NRGBAModel.Convert(cl).(color.NRGBA)
+	fmt.Fprintf(&r.circles, `<text x="%g" y="%g" fill="#%02x%02x%02x" font-family="sans-serif" font-size="13" text-anchor="start">%s</text>`+"\n", x, y, nrgba.R, nrgba.G, nrgba.B, html.EscapeString(text))
+}
+
 func (r *SVGRenderer) encode() []byte {
 	var svg strings.Builder
 	fmt.Fprintf(&svg, `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">`+"\n", r.width, r.height, r.width, r.height)

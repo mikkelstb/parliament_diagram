@@ -1,6 +1,6 @@
 # Parliament
 
-Parliament is a small Go library for generating party diagrams. The same party and seat data can be shown as a semicircular seating chart, a vertical bar chart, or a rectangular seating chart, and exported as PNG or SVG.
+Parliament is a small Go library for generating party diagrams. The same party and seat data can be shown as a semicircular seating chart, a vertical bar chart, a rectangular seating chart, or separate rectangular seating grids per coalition, and exported as PNG or SVG.
 
 ## Usage
 
@@ -70,15 +70,19 @@ seating := parliament.NewRectangularSeatingDiagram(p, parliament.RectangularSeat
 })
 ```
 
-`NewParliament(seats)` creates the shared data model. `NewSemicircleDiagram`, `NewBarChartDiagram`, and `NewRectangularSeatingDiagram` create independent diagram instances. Each instance has its own `AsFile` and `AsReader` methods.
+`NewParliament(seats)` creates the shared data model. `NewSemicircleDiagram`, `NewBarChartDiagram`, `NewRectangularSeatingDiagram`, and `NewCoalitionSeatingDiagram` create independent diagram instances. Each instance has its own `AsFile` and `AsReader` methods.
 
-Semicircle options include rows, radii, row spacing, and angle. Bar chart options include maximum bar height, padding, label height, and bar width ratio. Rectangular seating options include rows, seat radius, and spacing. A zero width defaults to 800 pixels; a nil renderer defaults to PNG. Bar charts display the party abbreviation, then symbol, then name below each bar.
+Semicircle options include rows, radii, row spacing, and angle. Bar chart options include maximum bar height, padding, label height, and bar width ratio. Rectangular seating options include rows, seat radius, and spacing. Coalition seating options include seats per row, seat radius, spacing, the gap between coalition grids, and header height. Set `SeatsPerRow` to control how many seats are placed across each coalition grid; chart height grows to fit the resulting rows. The older `Rows` setting remains supported when `SeatsPerRow` is zero. Each coalition gets a separate rectangular grid with party-colored seat circles, aligned at the bottom; colors follow `Party.Order` in reading order, filling each row from left to right and proceeding from top to bottom. An incomplete row appears above the full rows. The coalition-colored background can be omitted with `HideCoalitionBackground`. Unaffiliated parties and unallocated seats are shown in their own grids. A zero width defaults to 800 pixels; a nil renderer defaults to PNG. Bar charts display the party abbreviation, then symbol, then name below each bar.
+
+Set `Party.Order` to order parties from left to right. Parties in a coalition are placed together according to `Coalition.Order`, then ordered within that coalition by `Party.Order`. Parties without a coalition use their own order. Equal order values preserve insertion order.
+
+Set `DiagramOptions.ShowCoalitions` to display coalition names and combined seat totals. The legend appears above bar charts and below semicircular or rectangular seating charts; coalition seating diagrams label each grid directly.
 
 ## Rendering
 
 - `AsFile(filename)` renders the diagram and writes the result to a file.
 - `AsReader()` renders the diagram and returns an `io.Reader`.
-- Choose PNG or SVG through `DiagramOptions.Renderer` with `NewPNGRenderer()` or `NewSVGRenderer()`. A custom implementation of the `Renderer` interface can also be selected. To render bar charts with a custom renderer, it must additionally implement `RectangleRenderer` and `TextRenderer`.
+- Choose PNG or SVG through `DiagramOptions.Renderer` with `NewPNGRenderer()` or `NewSVGRenderer()`. A custom implementation of the `Renderer` interface can also be selected. Bar and coalition seating diagrams require `RectangleRenderer` and `TextRenderer`; coalition legends require `RectangleRenderer` and `LeftTextRenderer`.
 
 Seating charts use the configured width and scale proportionally to fit, including a margin around the seats. Their height varies with the chart dimensions. Bar charts use the configured width and scale bar heights relative to the party with the most seats.
 

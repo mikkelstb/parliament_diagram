@@ -21,3 +21,8 @@ type RectangleRenderer interface {
 type TextRenderer interface {
 	DrawText(x, y float64, text string, cl color.Color)
 }
+
+// LeftTextRenderer is an optional Renderer capability for left-aligned text.
+type LeftTextRenderer interface {
+	DrawTextLeft(x, y float64, text string, cl color.Color)
+}

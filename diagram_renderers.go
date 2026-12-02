@@ -86,12 +86,20 @@ func (d *SemicircleDiagram) render() error {
 		return err
 	}
 	scale := float64(width) / contentWidth
-	height := max(1, int(math.Ceil(contentHeight*scale)))
+	contentCanvasHeight := max(1, int(math.Ceil(contentHeight*scale)))
+	coalitions := []coalitionSummary(nil)
+	if options.ShowCoalitions {
+		coalitions = d.Data.coalitionSummaries()
+	}
+	height := contentCanvasHeight + coalitionLegendHeight(len(coalitions))
 	if err := d.setCanvasWithScale(options.DiagramOptions, height, scale, (padding-minX)*scale, (padding+maxY)*scale); err != nil {
 		return err
 	}
 	for _, point := range points {
 		d.canvas.DrawCircle(point.x, point.y, options.SeatRadius, point.color)
+	}
+	if err := d.drawCoalitionLegend(coalitions, contentCanvasHeight); err != nil {
+		return err
 	}
 	return nil
 }
@@ -134,21 +142,29 @@ func (d *BarChartDiagram) render() error {
 	if barHeight < 0 {
 		return fmt.Errorf("bar chart maximum height must not be negative")
 	}
-	height := max(1, int(math.Ceil(barHeight+labelHeight+2*padding)))
+	contentCanvasHeight := max(1, int(math.Ceil(barHeight+labelHeight+2*padding)))
+	coalitions := []coalitionSummary(nil)
+	if options.ShowCoalitions {
+		coalitions = d.Data.coalitionSummaries()
+	}
+	legendHeight := coalitionLegendHeight(len(coalitions))
+	height := contentCanvasHeight + legendHeight
 	if err := d.setCanvas(options.DiagramOptions, height); err != nil {
 		return err
 	}
 	d.canvas.scale = 1
 	d.canvas.originX = 0
 	d.canvas.originY = float64(height)
-	if len(d.Data.Parties) == 0 {
+	partyIndexes := d.Data.orderedPartyIndexes()
+	if len(partyIndexes) == 0 {
 		return nil
 	}
 
-	slotWidth := chartWidth / float64(len(d.Data.Parties))
+	slotWidth := chartWidth / float64(len(partyIndexes))
 	barWidth := slotWidth * barWidthRatio
 	maxSeats := 0
-	for _, party := range d.Data.Parties {
+	for _, partyIndex := range partyIndexes {
+		party := d.Data.Parties[partyIndex]
 		maxSeats = max(maxSeats, party.Seats)
 	}
 	if maxSeats < 1 {
@@ -156,7 +172,8 @@ func (d *BarChartDiagram) render() error {
 	}
 
 	baseline := padding + labelHeight
-	for i, party := range d.Data.Parties {
+	for i, partyIndex := range partyIndexes {
+		party := d.Data.Parties[partyIndex]
 		partyColor := party.Color
 		if partyColor == nil {
 			partyColor = colornames.Grey
@@ -178,7 +195,7 @@ func (d *BarChartDiagram) render() error {
 			return err
 		}
 	}
-	return nil
+	return d.drawCoalitionLegend(coalitions, 0)
 }
 
 func (d *RectangularSeatingDiagram) render() error {
@@ -207,8 +224,16 @@ func (d *RectangularSeatingDiagram) render() error {
 	if spacing <= 0 {
 		return fmt.Errorf("rectangular seat spacing must be positive")
 	}
+	coalitions := []coalitionSummary(nil)
+	if options.ShowCoalitions {
+		coalitions = d.Data.coalitionSummaries()
+	}
+	legendHeight := coalitionLegendHeight(len(coalitions))
 	if d.Data.Seats <= 0 {
-		return d.setCanvas(options.DiagramOptions, 1)
+		if err := d.setCanvas(options.DiagramOptions, 1+legendHeight); err != nil {
+			return err
+		}
+		return d.drawCoalitionLegend(coalitions, 1)
 	}
 
 	rows = min(rows, d.Data.Seats)
@@ -227,7 +252,8 @@ func (d *RectangularSeatingDiagram) render() error {
 		return err
 	}
 	scale := float64(width) / contentWidth
-	height := max(1, int(math.Ceil(contentHeight*scale)))
+	contentCanvasHeight := max(1, int(math.Ceil(contentHeight*scale)))
+	height := contentCanvasHeight + legendHeight
 	if err := d.setCanvasWithScale(options.DiagramOptions, height, scale, padding*scale, (padding+maxY)*scale); err != nil {
 		return err
 	}
@@ -237,18 +263,20 @@ func (d *RectangularSeatingDiagram) render() error {
 		y := maxY - float64(seat/columns)*spacing
 		d.canvas.DrawCircle(x, y, seatRadius, seatColor)
 	}
-	return nil
+	return d.drawCoalitionLegend(coalitions, contentCanvasHeight)
 }
 
 func colorsForSeats(data *Parliament, seatCount int) []color.Color {
 	partySeats := data.allocatePartySeats(seatCount)
+	partyIndexes := data.orderedPartyIndexes()
 	colors := make([]color.Color, 0, seatCount)
-	for i, party := range data.Parties {
+	for _, partyIndex := range partyIndexes {
+		party := data.Parties[partyIndex]
 		partyColor := party.Color
 		if partyColor == nil {
 			partyColor = colornames.Grey
 		}
-		for range partySeats[i] {
+		for range partySeats[partyIndex] {
 			colors = append(colors, partyColor)
 		}
 	}

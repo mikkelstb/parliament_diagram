@@ -41,6 +41,11 @@ func (r *PNGRenderer) DrawText(x, y float64, text string, cl color.Color) {
 	r.context.DrawStringAnchored(text, x, y, 0.5, 1)
 }
 
+func (r *PNGRenderer) DrawTextLeft(x, y float64, text string, cl color.Color) {
+	r.context.SetColor(cl)
+	r.context.DrawStringAnchored(text, x, y, 0, 1)
+}
+
 func (r *PNGRenderer) encode() ([]byte, error) {
 	var data bytes.Buffer
 	if err := png.Encode(&data, r.context.Image()); err != nil {
