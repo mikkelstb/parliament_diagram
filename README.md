@@ -70,6 +70,21 @@ seating := parliament.NewRectangularSeatingDiagram(p, parliament.RectangularSeat
 })
 ```
 
+### SVG output examples
+
+These sample SVGs show each layout generated from the same example parliament data:
+
+<table>
+  <tr>
+    <td align="center"><strong>Semicircle</strong><br><img src="./examples/semicircle.svg" alt="Semicircular seating diagram" width="400"></td>
+    <td align="center"><strong>Bar chart</strong><br><img src="./examples/bar-chart.svg" alt="Party bar chart" width="400"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Rectangular seating</strong><br><img src="./examples/rectangular-seating.svg" alt="Rectangular seating diagram" width="400"></td>
+    <td align="center"><strong>Coalition seating</strong><br><img src="./examples/coalition-seating.svg" alt="Coalition seating diagram" width="400"></td>
+  </tr>
+</table>
+
 `NewParliament(seats)` creates the shared data model. `NewSemicircleDiagram`, `NewBarChartDiagram`, `NewRectangularSeatingDiagram`, and `NewCoalitionSeatingDiagram` create independent diagram instances. Each instance has its own `AsFile` and `AsReader` methods.
 
 Semicircle options include rows, radii, row spacing, and angle. Bar chart options include maximum bar height, padding, label height, and bar width ratio. Rectangular seating options include rows, seat radius, and spacing. Coalition seating options include seats per row, seat radius, spacing, the gap between coalition grids, and header height. Set `SeatsPerRow` to control how many seats are placed across each coalition grid; chart height grows to fit the resulting rows. The older `Rows` setting remains supported when `SeatsPerRow` is zero. Each coalition gets a separate rectangular grid with party-colored seat circles, aligned at the bottom; colors follow `Party.Order` in reading order, filling each row from left to right and proceeding from top to bottom. An incomplete row appears above the full rows. The coalition-colored background can be omitted with `HideCoalitionBackground`. Unaffiliated parties and unallocated seats are shown in their own grids. A zero width defaults to 800 pixels; a nil renderer defaults to PNG. Bar charts display the party abbreviation, then symbol, then name below each bar.

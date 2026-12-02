@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="388" viewBox="0 0 500 388">
+<rect x="12.145833333333332" y="286.1578947368421" width="26.541666666666668" height="86.8421052631579" fill="#ff8c00"/>
+<text x="25.416666666666664" y="370" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="middle">Ø</text>
+<rect x="52.97916666666667" y="215.10526315789474" width="26.541666666666668" height="157.89473684210526" fill="#8b0000"/>
+<text x="66.25" y="370" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="middle">F</text>
+<rect x="93.8125" y="73" width="26.541666666666668" height="300" fill="#ff0000"/>
+<text x="107.08333333333333" y="370" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="middle">A</text>
+<rect x="134.64583333333334" y="333.5263157894737" width="26.541666666666668" height="39.473684210526315" fill="#32cd32"/>
+<text x="147.91666666666669" y="370" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="middle">Å</text>
+<rect x="175.47916666666669" y="294.0526315789474" width="26.541666666666668" height="78.94736842105263" fill="#ee82ee"/>
+<text x="188.75000000000003" y="370" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="middle">B</text>
+<rect x="216.31250000000003" y="262.4736842105263" width="26.541666666666668" height="110.52631578947368" fill="#800080"/>
+<text x="229.58333333333337" y="370" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="middle">M</text>
+<rect x="257.1458333333333" y="270.36842105263156" width="26.541666666666668" height="102.63157894736842" fill="#006400"/>
+<text x="270.41666666666663" y="370" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="middle">C</text>
+<rect x="297.9791666666667" y="230.89473684210526" width="26.541666666666668" height="142.10526315789474" fill="#0000ff"/>
+<text x="311.25" y="370" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="middle">V</text>
+<rect x="338.8125" y="246.68421052631578" width="26.541666666666668" height="126.3157894736842" fill="#40e0d0"/>
+<text x="352.0833333333333" y="370" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="middle">I</text>
+<rect x="379.6458333333333" y="294.0526315789474" width="26.541666666666668" height="78.94736842105263" fill="#4169e1"/>
+<text x="392.91666666666663" y="370" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="middle">Æ</text>
+<rect x="420.4791666666667" y="246.68421052631578" width="26.541666666666668" height="126.3157894736842" fill="#ffff00"/>
+<text x="433.75" y="370" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="middle">O</text>
+<rect x="461.3125" y="341.42105263157896" width="26.541666666666668" height="31.57894736842105" fill="#8a2be2"/>
+<text x="474.5833333333333" y="370" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="middle">P</text>
+<rect x="12" y="4" width="12" height="10" fill="#ff0000"/>
+<text x="30" y="15" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="start">Rødgrønne (84 seats)</text>
+<rect x="12" y="24" width="12" height="10" fill="#800080"/>
+<text x="30" y="35" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="start">Moderaterne (14 seats)</text>
+<rect x="12" y="44" width="12" height="10" fill="#0000ff"/>
+<text x="30" y="55" fill="#000000" font-family="sans-serif" font-size="13" text-anchor="start">Borgerlige (77 seats)</text>
+</svg>
