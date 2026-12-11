@@ -59,6 +59,24 @@ func (c *Canvas) DrawText(x, y float64, text string, cl color.Color) error {
 	return nil
 }
 
+func (c *Canvas) DrawTextSize(x, y float64, text string, cl color.Color, size float64) error {
+	renderer, ok := c.renderer.(SizedTextRenderer)
+	if !ok {
+		return fmt.Errorf("renderer %T does not support custom text sizes", c.renderer)
+	}
+	renderer.DrawTextSize(x*c.scale+c.originX, c.originY-y*c.scale, text, cl, size)
+	return nil
+}
+
+func (c *Canvas) DrawTextWithFamily(x, y float64, text string, cl color.Color, size float64, family string) error {
+	renderer, ok := c.renderer.(FontFamilyTextRenderer)
+	if !ok {
+		return fmt.Errorf("renderer %T does not support custom text font families", c.renderer)
+	}
+	renderer.DrawTextWithFamily(x*c.scale+c.originX, c.originY-y*c.scale, text, cl, size, family)
+	return nil
+}
+
 func (c *Canvas) Save(filename string) error {
 	return c.renderer.Save(filename)
 }

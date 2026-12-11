@@ -45,8 +45,16 @@ func (r *SVGRenderer) DrawRectangle(x, y, width, height float64, cl color.Color)
 }
 
 func (r *SVGRenderer) DrawText(x, y float64, text string, cl color.Color) {
+	r.DrawTextSize(x, y, text, cl, 13)
+}
+
+func (r *SVGRenderer) DrawTextSize(x, y float64, text string, cl color.Color, size float64) {
+	r.DrawTextWithFamily(x, y, text, cl, size, "sans-serif")
+}
+
+func (r *SVGRenderer) DrawTextWithFamily(x, y float64, text string, cl color.Color, size float64, family string) {
 	nrgba := color.NRGBAModel.Convert(cl).(color.NRGBA)
-	fmt.Fprintf(&r.circles, `<text x="%g" y="%g" fill="#%02x%02x%02x" font-family="sans-serif" font-size="13" text-anchor="middle">%s</text>`+"\n", x, y, nrgba.R, nrgba.G, nrgba.B, html.EscapeString(text))
+	fmt.Fprintf(&r.circles, `<text x="%g" y="%g" fill="#%02x%02x%02x" font-family="%s" font-size="%g" text-anchor="middle">%s</text>`+"\n", x, y, nrgba.R, nrgba.G, nrgba.B, html.EscapeString(family), size, html.EscapeString(text))
 }
 
 func (r *SVGRenderer) DrawTextLeft(x, y float64, text string, cl color.Color) {

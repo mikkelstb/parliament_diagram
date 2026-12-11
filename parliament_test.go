@@ -32,6 +32,55 @@ func TestCalculateSeatsProportionalToRowLength(t *testing.T) {
 	}
 }
 
+func TestSemicirclePreservesPartySeatCountsAcrossRows(t *testing.T) {
+	p := NewParliament(31)
+	p.AddParty(Party{Name: "Larger party", Seats: 10, Color: colornames.Red})
+	p.AddParty(Party{Name: "Smaller party", Seats: 2, Color: colornames.Blue})
+	d := NewSemicircleDiagram(p, SemicircleOptions{
+		Rows:        3,
+		InnerRadius: 45,
+		SeatRadius:  8,
+		DiagramOptions: DiagramOptions{
+			Renderer: NewSVGRenderer(),
+		},
+	})
+
+	reader, err := d.AsReader()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svg := string(output)
+	if got := strings.Count(svg, `fill="#ff0000"`); got != 10 {
+		t.Errorf("larger party has %d circles, want 10", got)
+	}
+	if got := strings.Count(svg, `fill="#0000ff"`); got != 2 {
+		t.Errorf("smaller party has %d circles, want 2", got)
+	}
+	if got := strings.Count(svg, `fill="#808080"`); got != 19 {
+		t.Errorf("unallocated seats have %d circles, want 19", got)
+	}
+}
+
+func TestSemicircleFillsRowsUsingContinuousSainteLagueAllocation(t *testing.T) {
+	p := NewParliament(10)
+	p.AddParty(Party{Name: "A", Seats: 100, Color: colornames.Red})
+	p.AddParty(Party{Name: "B", Seats: 60, Color: colornames.Blue})
+	p.AddParty(Party{Name: "C", Seats: 30, Color: colornames.Green})
+
+	got := colorsForSeatsByRow(p, []int{3, 7}, SeatAllocationSainteLague)
+	want := [][]color.Color{
+		{colornames.Red, colornames.Red, colornames.Blue},
+		{colornames.Red, colornames.Red, colornames.Red, colornames.Blue, colornames.Blue, colornames.Green, colornames.Green},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("row colors = %v, want Sainte-Laguë allocations carried across rows: %v", got, want)
+	}
+}
+
 func TestAllocatePartySeatsUsesSainteLague(t *testing.T) {
 	p := NewParliament(0)
 	p.Parties = []Party{
@@ -40,7 +89,7 @@ func TestAllocatePartySeatsUsesSainteLague(t *testing.T) {
 		{Name: "C", Seats: 300},
 	}
 
-	got := p.allocatePartySeats(7)
+	got := p.allocatePartySeats(7, SeatAllocationSainteLague)
 	want := []int{4, 2, 1}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("allocatePartySeats(7) = %v, want %v", got, want)
@@ -54,10 +103,79 @@ func TestAllocatePartySeatsFillsRemainderWithOthers(t *testing.T) {
 		{Name: "B", Seats: 3},
 	}
 
-	got := p.allocatePartySeats(10)
+	got := p.allocatePartySeats(10, SeatAllocationSainteLague)
 	want := []int{3, 3, 4}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("allocatePartySeats(10) = %v, want %v", got, want)
+	}
+}
+
+func TestSemicircleFillsRowsUsingContinuousDHondtAllocation(t *testing.T) {
+	p := NewParliament(10)
+	p.AddParty(Party{Name: "A", Seats: 100, Color: colornames.Red})
+	p.AddParty(Party{Name: "B", Seats: 60, Color: colornames.Blue})
+	p.AddParty(Party{Name: "C", Seats: 30, Color: colornames.Green})
+
+	got := colorsForSeatsByRow(p, []int{3, 7}, SeatAllocationDHondt)
+	want := [][]color.Color{
+		{colornames.Red, colornames.Red, colornames.Blue},
+		{colornames.Red, colornames.Red, colornames.Red, colornames.Red, colornames.Blue, colornames.Blue, colornames.Green},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("row colors = %v, want D’Hondt allocations carried across rows: %v", got, want)
+	}
+}
+
+func TestSemicircleColorsSeatsByDescendingAngleAndPartyOrder(t *testing.T) {
+	p := NewParliament(4)
+	p.AddParty(Party{Name: "B", Seats: 1, Order: 2, Color: colornames.Blue})
+	p.AddParty(Party{Name: "A", Seats: 3, Order: 1, Color: colornames.Red})
+
+	rowSeatCounts := []int{2, 2}
+	rowSeatAngles := semicircleSeatAngles(rowSeatCounts, 0, math.Pi)
+	partySeatCounts, err := directPartySeatCounts(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rowByRow := colorsForSeatsByRow(p, rowSeatCounts, SeatAllocationSainteLague)
+	angleOrdered := colorsForSeatsByAngle(p, rowSeatCounts, rowSeatAngles, partySeatCounts)
+	wantRowByRow := [][]color.Color{
+		{colornames.Red, colornames.Blue},
+		{colornames.Red, colornames.Red},
+	}
+	if !reflect.DeepEqual(rowByRow, wantRowByRow) {
+		t.Fatalf("row-by-row colors = %v, want %v", rowByRow, wantRowByRow)
+	}
+	want := [][]color.Color{
+		{colornames.Red, colornames.Red},
+		{colornames.Red, colornames.Blue},
+	}
+	if !reflect.DeepEqual(angleOrdered, want) {
+		t.Fatalf("angle-ordered row colors = %v, want party colors assigned by descending angle: %v", angleOrdered, want)
+	}
+}
+
+func TestDirectPartySeatCountsRejectExcessSeats(t *testing.T) {
+	p := NewParliament(3)
+	p.AddParty(Party{Name: "A", Seats: 4})
+
+	if _, err := directPartySeatCounts(p); err == nil {
+		t.Fatal("expected an error when party seat totals exceed the chamber size")
+	}
+}
+
+func TestAllocatePartySeatsUsesDHondt(t *testing.T) {
+	p := NewParliament(0)
+	p.Parties = []Party{
+		{Name: "A", Seats: 100},
+		{Name: "B", Seats: 60},
+		{Name: "C", Seats: 30},
+	}
+
+	got := p.allocatePartySeats(10, SeatAllocationDHondt)
+	want := []int{6, 3, 1}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("allocatePartySeats(10, D’Hondt) = %v, want %v", got, want)
 	}
 }
 
@@ -172,16 +290,6 @@ func TestDrawLeavesSeatRadiusMargin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cd := NewCoalitionSeatingDiagram(p, CoalitionSeatingOptions{DiagramOptions: DiagramOptions{Width: 500, Renderer: NewSVGRenderer(), ShowCoalitions: false},
-		SeatsPerRow:             10,
-		SeatRadius:              3,
-		CoalitionGap:            3,
-		HideCoalitionBackground: true})
-
-	cd.AsFile("riksdagen4.svg")
-
-	d.AsFile("riksdagen3.png")
-
 	reader, err := d.AsReader()
 	if err != nil {
 		t.Fatal(err)
@@ -289,6 +397,107 @@ func TestDrawBarChart(t *testing.T) {
 	}
 	if strings.Index(svg, `fill="#0000ff"`) > strings.Index(svg, `fill="#ff0000"`) {
 		t.Fatalf("bar chart did not respect party order: %s", svg)
+	}
+}
+
+func TestBarChartShowsSquarePartySymbolBadgesBelowBars(t *testing.T) {
+	p := NewParliament(14)
+	p.AddParty(Party{Name: "Alpha Party", Symbol: "A", Abbrev: "ALP", Seats: 10, Color: colornames.Red})
+	p.AddParty(Party{Name: "Beta Party", Symbol: "BB", Abbrev: "BET", Seats: 4, Color: colornames.Blue})
+	d := NewBarChartDiagram(p, BarChartOptions{
+		DiagramOptions:   DiagramOptions{Width: 400, Renderer: NewSVGRenderer()},
+		MaxHeight:        100,
+		Padding:          20,
+		LabelHeight:      20,
+		BarWidthRatio:    0.5,
+		ShowPartySymbols: true,
+		PartySymbolSize:  17,
+	})
+
+	reader, err := d.AsReader()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svg := string(output)
+	rectangles := regexp.MustCompile(`<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)" fill="([^"]+)"`).FindAllStringSubmatch(svg, -1)
+	if len(rectangles) != 4 {
+		t.Fatalf("bar chart has %d rectangles, want 2 bars and 2 symbol badges: %s", len(rectangles), svg)
+	}
+	texts := regexp.MustCompile(`<text x="([^"]+)" y="([^"]+)" fill="#ffffff"[^>]*font-size="([^"]+)"[^>]*>([^<]+)</text>`).FindAllStringSubmatch(svg, -1)
+	if len(texts) != 2 {
+		t.Fatalf("bar chart has %d party symbols, want 2: %s", len(texts), svg)
+	}
+	for i, wantColor := range []string{"#ff0000", "#0000ff"} {
+		bar, badge := rectangles[i*2], rectangles[i*2+1]
+		badgeWidth, _ := strconv.ParseFloat(badge[3], 64)
+		badgeHeight, _ := strconv.ParseFloat(badge[4], 64)
+		wantBadgeSize := 2*17*0.77 + 8
+		if math.Abs(badgeWidth-wantBadgeSize) > 0.001 || math.Abs(badgeHeight-wantBadgeSize) > 0.001 {
+			t.Errorf("party badge size = %vx%v, want equal %vx%v squares", badgeWidth, badgeHeight, wantBadgeSize, wantBadgeSize)
+		}
+		if got := badge[5]; got != wantColor {
+			t.Errorf("party badge color = %s, want %s", got, wantColor)
+		}
+		if got, want := texts[i][4], []string{"A", "BB"}[i]; got != want {
+			t.Errorf("party symbol = %q, want %q", got, want)
+		}
+		fontSize, _ := strconv.ParseFloat(texts[i][3], 64)
+		if math.Abs(fontSize-17) > 0.001 {
+			t.Errorf("font size for %q = %v, want 17 for every symbol", texts[i][4], fontSize)
+		}
+		barX, _ := strconv.ParseFloat(bar[1], 64)
+		barWidth, _ := strconv.ParseFloat(bar[3], 64)
+		badgeX, _ := strconv.ParseFloat(badge[1], 64)
+		if math.Abs((badgeX+badgeWidth/2)-(barX+barWidth/2)) > 0.001 {
+			t.Errorf("party badge is not centered below its bar")
+		}
+		barY, _ := strconv.ParseFloat(bar[2], 64)
+		barHeight, _ := strconv.ParseFloat(bar[4], 64)
+		badgeY, _ := strconv.ParseFloat(badge[2], 64)
+		if got := badgeY - (barY + barHeight); math.Abs(got-6) > 0.001 {
+			t.Errorf("badge is %v pixels below bar, want 6", got)
+		}
+		textY, _ := strconv.ParseFloat(texts[i][2], 64)
+		if want := badgeY + badgeHeight/2 + fontSize*0.3 + 0.1; math.Abs(textY-want) > 0.001 {
+			t.Errorf("party symbol baseline y = %v, want vertical center baseline %v", textY, want)
+		}
+	}
+	if !strings.Contains(svg, `font-size="17"`) || !strings.Contains(svg, `>A</text>`) || !strings.Contains(svg, `>BB</text>`) {
+		t.Fatalf("bar chart is missing sized party symbols: %s", svg)
+	}
+}
+
+func TestBarChartDefaultPartySymbolTextIsVerticallyCentered(t *testing.T) {
+	p := NewParliament(1)
+	p.AddParty(Party{Name: "Alpha", Symbol: "A", Seats: 1, Color: colornames.Red})
+	d := NewBarChartDiagram(p, BarChartOptions{
+		DiagramOptions:   DiagramOptions{Renderer: NewSVGRenderer()},
+		ShowPartySymbols: true,
+	})
+	reader, err := d.AsReader()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svg := string(output)
+	rectangles := regexp.MustCompile(`<rect x="[^"]+" y="([^"]+)" width="([^"]+)" height="([^"]+)" fill="#ff0000"`).FindAllStringSubmatch(svg, -1)
+	text := regexp.MustCompile(`<text x="[^"]+" y="([^"]+)" fill="#ffffff"[^>]*font-size="13"[^>]*>A</text>`).FindStringSubmatch(svg)
+	if len(rectangles) != 2 || len(text) != 2 {
+		t.Fatalf("SVG is missing the default-sized symbol badge: %s", svg)
+	}
+	rect := rectangles[1]
+	badgeY, _ := strconv.ParseFloat(rect[1], 64)
+	badgeHeight, _ := strconv.ParseFloat(rect[3], 64)
+	textY, _ := strconv.ParseFloat(text[1], 64)
+	if want := badgeY + badgeHeight/2 + 13*0.3 + 0.1; math.Abs(textY-want) > 0.001 {
+		t.Errorf("party symbol baseline y = %v, want vertical center baseline %v", textY, want)
 	}
 }
 
@@ -400,7 +609,7 @@ func TestCoalitionSeatingRendersSeparateGrids(t *testing.T) {
 	p.AddParty(Party{ID: 2, Name: "Beta", Abbrev: "B", Seats: 1, CoalitionID: 1, Order: 1, Color: colornames.Blue})
 	p.AddParty(Party{ID: 3, Name: "Gamma", Abbrev: "G", Seats: 3, CoalitionID: 2, Color: colornames.Yellow})
 	d := NewCoalitionSeatingDiagram(p, CoalitionSeatingOptions{
-		DiagramOptions: DiagramOptions{Width: 400, Renderer: NewSVGRenderer()},
+		DiagramOptions: DiagramOptions{Width: 400, Renderer: NewSVGRenderer(), ShowCoalitions: true},
 		SeatsPerRow:    2,
 		SeatRadius:     3,
 		Spacing:        8,
@@ -475,7 +684,7 @@ func TestCoalitionSeatingRendersSeparateGrids(t *testing.T) {
 	}
 
 	transparentDiagram := NewCoalitionSeatingDiagram(p, CoalitionSeatingOptions{
-		DiagramOptions:          DiagramOptions{Width: 400, Renderer: NewSVGRenderer()},
+		DiagramOptions:          DiagramOptions{Width: 400, Renderer: NewSVGRenderer(), ShowCoalitions: true},
 		SeatsPerRow:             2,
 		SeatRadius:              3,
 		Spacing:                 8,
@@ -518,6 +727,142 @@ func TestCoalitionSeatingRendersSeparateGrids(t *testing.T) {
 	}
 	if got := image.Bounds().Dx(); got != 400 {
 		t.Fatalf("coalition seating PNG width = %d, want 400", got)
+	}
+}
+
+func TestCoalitionSeatingShowsCenteredPartySymbolBadges(t *testing.T) {
+	p := NewParliament(3)
+	p.AddCoalition(Coalition{ID: 1, Name: "Coalition", Color: colornames.Darkgreen})
+	p.AddParty(Party{Name: "Alpha", Symbol: "AA", Seats: 2, CoalitionID: 1, Color: colornames.Red})
+	p.AddParty(Party{Name: "Beta", Symbol: "B", Seats: 1, CoalitionID: 1, Color: colornames.Blue})
+	d := NewCoalitionSeatingDiagram(p, CoalitionSeatingOptions{
+		DiagramOptions:          DiagramOptions{Width: 400, Renderer: NewSVGRenderer()},
+		SeatsPerRow:             2,
+		SeatRadius:              3,
+		Spacing:                 8,
+		HideCoalitionBackground: true,
+		ShowPartySymbols:        true,
+	})
+
+	reader, err := d.AsReader()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svg := string(data)
+	rectangles := regexp.MustCompile(`<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)" fill="([^"]+)"`).FindAllStringSubmatch(svg, -1)
+	if len(rectangles) != 2 {
+		t.Fatalf("party symbol badges = %d, want 2: %s", len(rectangles), svg)
+	}
+	texts := regexp.MustCompile(`<text x="([^"]+)" y="[^"]+" fill="#ffffff"[^>]*font-size="([^"]+)"[^>]*text-anchor="middle">([^<]+)</text>`).FindAllStringSubmatch(svg, -1)
+	if len(texts) != 2 {
+		t.Fatalf("white party symbol labels = %d, want 2: %s", len(texts), svg)
+	}
+	for i, want := range []struct {
+		symbol string
+		color  string
+	}{
+		{symbol: "AA", color: "#ff0000"},
+		{symbol: "B", color: "#0000ff"},
+	} {
+		rect := rectangles[i]
+		width, _ := strconv.ParseFloat(rect[3], 64)
+		height, _ := strconv.ParseFloat(rect[4], 64)
+		wantBadgeSize := 2*13*0.77 + 8
+		if math.Abs(width-wantBadgeSize) > 0.1 || math.Abs(height-wantBadgeSize) > 0.1 {
+			t.Errorf("%s badge size = %vx%v, want equal %vx%v squares", want.symbol, width, height, wantBadgeSize, wantBadgeSize)
+		}
+		if got := rect[5]; got != want.color {
+			t.Errorf("%s badge color = %s, want %s", want.symbol, got, want.color)
+		}
+		if got := texts[i][3]; got != want.symbol {
+			t.Errorf("party symbol = %q, want %q", got, want.symbol)
+		}
+		fontSize, _ := strconv.ParseFloat(texts[i][2], 64)
+		if math.Abs(fontSize-13) > 0.001 {
+			t.Errorf("font size for %q = %v, want 13 for every symbol", want.symbol, fontSize)
+		}
+		rectX, _ := strconv.ParseFloat(rect[1], 64)
+		rectWidth, _ := strconv.ParseFloat(rect[3], 64)
+		textX, _ := strconv.ParseFloat(texts[i][1], 64)
+		if got, wantCenter := textX, rectX+rectWidth/2; math.Abs(got-wantCenter) > 0.001 {
+			t.Errorf("%s text center x = %v, want %v", want.symbol, got, wantCenter)
+		}
+	}
+	if strings.Contains(svg, `fill="#006400"`) {
+		t.Fatalf("coalition background was drawn while disabled: %s", svg)
+	}
+}
+
+func TestCoalitionSeatingShowCoalitionsControlsBlockHeadings(t *testing.T) {
+	p := NewParliament(2)
+	p.AddCoalition(Coalition{ID: 1, Name: "Government"})
+	p.AddParty(Party{Name: "Alpha", Symbol: "A", Seats: 2, CoalitionID: 1, Color: colornames.Red})
+
+	render := func(showCoalitions bool) string {
+		t.Helper()
+		diagram := NewCoalitionSeatingDiagram(p, CoalitionSeatingOptions{
+			DiagramOptions: DiagramOptions{Renderer: NewSVGRenderer(), ShowCoalitions: showCoalitions},
+			SeatsPerRow:    2,
+			SeatRadius:     3,
+			Spacing:        8,
+		})
+		reader, err := diagram.AsReader()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+
+	if svg := render(false); strings.Contains(svg, "Government (2)") {
+		t.Fatalf("coalition heading was rendered while ShowCoalitions is false: %s", svg)
+	}
+	if svg := render(true); !strings.Contains(svg, "Government (2)") {
+		t.Fatalf("coalition heading is missing while ShowCoalitions is true: %s", svg)
+	}
+}
+
+func TestCoalitionSeatingUsesConfiguredPartySymbolSize(t *testing.T) {
+	p := NewParliament(1)
+	p.AddCoalition(Coalition{ID: 1, Name: "Coalition"})
+	p.AddParty(Party{Name: "Alpha", Symbol: "A", Seats: 1, CoalitionID: 1, Color: colornames.Red})
+
+	svgDiagram := NewCoalitionSeatingDiagram(p, CoalitionSeatingOptions{
+		DiagramOptions:   DiagramOptions{Renderer: NewSVGRenderer()},
+		ShowPartySymbols: true,
+		PartySymbolSize:  17,
+	})
+	reader, err := svgDiagram.AsReader()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svg := string(output)
+	if !strings.Contains(svg, `font-size="17"`) || !strings.Contains(svg, `width="24" height="24"`) {
+		t.Fatalf("party symbols are not rendered at the configured size: %s", svg)
+	}
+
+	pngDiagram := NewCoalitionSeatingDiagram(p, CoalitionSeatingOptions{
+		DiagramOptions:   DiagramOptions{Renderer: NewPNGRenderer()},
+		ShowPartySymbols: true,
+		PartySymbolSize:  17,
+	})
+	pngReader, err := pngDiagram.AsReader()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := png.Decode(pngReader); err != nil {
+		t.Fatalf("large party symbol PNG could not be decoded: %v", err)
 	}
 }
 
@@ -573,7 +918,7 @@ func assertPixelColor(t *testing.T, got, want color.Color) {
 	}
 }
 
-func TestFolketing2026(t *testing.T) {
+func TestFolketing2026RendersAllDiagramTypes(t *testing.T) {
 
 	p := NewParliament(175)
 	p.AddParty(Party{Name: "Enhedslisten", Symbol: "Ø", Color: colornames.Darkorange, Seats: 11, CoalitionID: 3})
@@ -616,10 +961,6 @@ func TestFolketing2026(t *testing.T) {
 
 	d := NewSemicircleDiagram(p, SemicircleOptions{Rows: 7, InnerRadius: 80, AngleDegrees: 180, RowSpacing: 20, SeatRadius: 6, DiagramOptions: DiagramOptions{Width: 500, Renderer: NewSVGRenderer(), ShowCoalitions: true}})
 
-	if err := d.AsFile("folketing1.svg"); err != nil {
-		t.Fatal(err)
-	}
-
 	bc := NewBarChartDiagram(p, BarChartOptions{
 		DiagramOptions: DiagramOptions{Width: 500, Renderer: NewSVGRenderer(), ShowCoalitions: true},
 		Padding:        5,
@@ -627,10 +968,6 @@ func TestFolketing2026(t *testing.T) {
 		LabelHeight:    10,
 		BarWidthRatio:  0.65,
 	})
-	if err := bc.AsFile("folketing2.svg"); err != nil {
-		t.Fatal(err)
-	}
-
 	rc := NewRectangularSeatingDiagram(p, RectangularSeatingOptions{
 		DiagramOptions: DiagramOptions{Width: 500, Renderer: NewSVGRenderer(), ShowCoalitions: true},
 		Rows:           9,
@@ -648,11 +985,27 @@ func TestFolketing2026(t *testing.T) {
 		HideCoalitionBackground: true,
 	})
 
-	if err := cc.AsFile("folketing4.svg"); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := rc.AsFile("folketing3.svg"); err != nil {
-		t.Fatal(err)
+	for _, diagram := range []struct {
+		name    string
+		diagram Diagram
+	}{
+		{name: "semicircle", diagram: d},
+		{name: "bar", diagram: bc},
+		{name: "rectangular", diagram: rc},
+		{name: "coalition", diagram: cc},
+	} {
+		t.Run(diagram.name, func(t *testing.T) {
+			reader, err := diagram.diagram.AsReader()
+			if err != nil {
+				t.Fatal(err)
+			}
+			output, err := io.ReadAll(reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(string(output), "<svg ") {
+				t.Fatalf("%s diagram did not render SVG output", diagram.name)
+			}
+		})
 	}
 }

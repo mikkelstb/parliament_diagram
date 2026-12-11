@@ -65,7 +65,7 @@ func (p *Parliament) orderedPartyIndexes() []int {
 	return partyIndexes
 }
 
-func (p *Parliament) allocatePartySeats(rowSeatCount int) []int {
+func (p *Parliament) allocatePartySeats(rowSeatCount int, method SeatAllocationMethod) []int {
 	partySeatTotal := 0
 	for _, party := range p.Parties {
 		if party.Seats > 0 {
@@ -79,28 +79,40 @@ func (p *Parliament) allocatePartySeats(rowSeatCount int) []int {
 		partyCount++
 	}
 
+	weights := make([]int, partyCount)
+	for i, party := range p.Parties {
+		weights[i] = party.Seats
+	}
+	if othersSeats > 0 {
+		weights[len(p.Parties)] = othersSeats
+	}
 	partySeats := make([]int, partyCount)
 	for range rowSeatCount {
-		bestParty := -1
-		bestQuotient := 0.0
-		for i := range partySeats {
-			weight := othersSeats
-			if i < len(p.Parties) {
-				weight = p.Parties[i].Seats
-			}
-			if weight <= 0 {
-				continue
-			}
-			quotient := float64(weight) / (2*float64(partySeats[i]) + 1)
-			if quotient > bestQuotient {
-				bestParty = i
-				bestQuotient = quotient
-			}
-		}
+		bestParty := nextPartyByAllocationMethod(weights, partySeats, method)
 		if bestParty < 0 {
 			break
 		}
 		partySeats[bestParty]++
 	}
 	return partySeats
+}
+
+func nextPartyByAllocationMethod(weights, allocated []int, method SeatAllocationMethod) int {
+	bestParty := -1
+	bestQuotient := 0.0
+	for i, weight := range weights {
+		if weight <= 0 {
+			continue
+		}
+		divisor := 2*float64(allocated[i]) + 1
+		if method == SeatAllocationDHondt {
+			divisor = float64(allocated[i] + 1)
+		}
+		quotient := float64(weight) / divisor
+		if quotient > bestQuotient {
+			bestParty = i
+			bestQuotient = quotient
+		}
+	}
+	return bestParty
 }

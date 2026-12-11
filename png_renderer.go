@@ -41,6 +41,14 @@ func (r *PNGRenderer) DrawText(x, y float64, text string, cl color.Color) {
 	r.context.DrawStringAnchored(text, x, y, 0.5, 1)
 }
 
+func (r *PNGRenderer) DrawTextSize(x, y float64, text string, cl color.Color, size float64) {
+	scale := size / 13
+	r.context.Push()
+	r.context.ScaleAbout(scale, scale, x, y)
+	r.DrawText(x, y, text, cl)
+	r.context.Pop()
+}
+
 func (r *PNGRenderer) DrawTextLeft(x, y float64, text string, cl color.Color) {
 	r.context.SetColor(cl)
 	r.context.DrawStringAnchored(text, x, y, 0, 1)

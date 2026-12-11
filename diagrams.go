@@ -17,28 +17,50 @@ type Diagram interface {
 
 // DiagramOptions contains settings shared by all diagram layouts.
 type DiagramOptions struct {
-	Width          int
-	Renderer       Renderer
-	ShowCoalitions bool
+	Width                int
+	Renderer             Renderer
+	ShowCoalitions       bool
+	SeatAllocationMethod SeatAllocationMethod
 }
+
+// SeatAllocationMethod selects how seats are apportioned among parties.
+type SeatAllocationMethod string
+
+const (
+	SeatAllocationSainteLague SeatAllocationMethod = "sainte-lague"
+	SeatAllocationDHondt      SeatAllocationMethod = "dhondt"
+)
 
 // SemicircleOptions controls the semicircular seating layout.
 type SemicircleOptions struct {
 	DiagramOptions
-	Rows         int
-	InnerRadius  float64
-	SeatRadius   float64
-	RowSpacing   float64
-	AngleDegrees float64
+	Rows            int
+	InnerRadius     float64
+	SeatRadius      float64
+	RowSpacing      float64
+	AngleDegrees    float64
+	SeatColorMethod SemicircleSeatColorMethod
 }
+
+// SemicircleSeatColorMethod selects how party colors are assigned to seats.
+type SemicircleSeatColorMethod string
+
+const (
+	SemicircleSeatColorMethodSainteLague SemicircleSeatColorMethod = "sainte-lague"
+	SemicircleSeatColorMethodDHondt      SemicircleSeatColorMethod = "dhondt"
+	SemicircleSeatColorMethodByAngle     SemicircleSeatColorMethod = "angle"
+)
 
 // BarChartOptions controls the party bar chart layout.
 type BarChartOptions struct {
 	DiagramOptions
-	MaxHeight     float64
-	Padding       float64
-	LabelHeight   float64
-	BarWidthRatio float64
+	MaxHeight             float64
+	Padding               float64
+	LabelHeight           float64
+	BarWidthRatio         float64
+	ShowPartySymbols      bool
+	PartySymbolSize       float64
+	PartySymbolFontFamily string
 }
 
 // RectangularSeatingOptions controls the rectangular seating layout.
@@ -59,6 +81,9 @@ type CoalitionSeatingOptions struct {
 	CoalitionGap            float64
 	HeaderHeight            float64
 	HideCoalitionBackground bool
+	ShowPartySymbols        bool
+	PartySymbolSize         float64
+	PartySymbolFontFamily   string
 }
 
 // SemicircleDiagram renders seats arranged in curved rows.
@@ -87,6 +112,61 @@ type CoalitionSeatingDiagram struct {
 	diagramOutput
 	Data    *Parliament
 	Options CoalitionSeatingOptions
+}
+
+func normalizedPartySymbolSize(size float64) (float64, error) {
+	if math.IsNaN(size) || math.IsInf(size, 0) || (size != 0 && (size < 8 || size > 64)) {
+		return 0, fmt.Errorf("party symbol size must be 0 (default) or between 8 and 64")
+	}
+	if size == 0 {
+		return 13, nil
+	}
+	return size, nil
+}
+
+func normalizedPartySymbolFontFamily(fontFamily string) (string, error) {
+	switch fontFamily {
+	case "", "sans-serif":
+		return "sans-serif", nil
+	case "serif", "monospace":
+		return fontFamily, nil
+	default:
+		return "", fmt.Errorf("party symbol font must be one of: sans-serif, serif, monospace")
+	}
+}
+
+func normalizedSeatAllocationMethod(method SeatAllocationMethod) (SeatAllocationMethod, error) {
+	switch method {
+	case "", SeatAllocationSainteLague:
+		return SeatAllocationSainteLague, nil
+	case SeatAllocationDHondt:
+		return method, nil
+	default:
+		return "", fmt.Errorf("seat allocation method must be one of: sainte-lague, dhondt")
+	}
+}
+
+func normalizedSemicircleSeatColorMethod(method SemicircleSeatColorMethod, fallback SeatAllocationMethod) (SemicircleSeatColorMethod, SeatAllocationMethod, error) {
+	if method == "" {
+		allocationMethod, err := normalizedSeatAllocationMethod(fallback)
+		if err != nil {
+			return "", "", err
+		}
+		if allocationMethod == SeatAllocationDHondt {
+			return SemicircleSeatColorMethodDHondt, allocationMethod, nil
+		}
+		return SemicircleSeatColorMethodSainteLague, allocationMethod, nil
+	}
+	switch method {
+	case SemicircleSeatColorMethodSainteLague:
+		return method, SeatAllocationSainteLague, nil
+	case SemicircleSeatColorMethodDHondt:
+		return method, SeatAllocationDHondt, nil
+	case SemicircleSeatColorMethodByAngle:
+		return method, SeatAllocationSainteLague, nil
+	default:
+		return "", "", fmt.Errorf("semicircle seat color method must be one of: sainte-lague, dhondt, angle")
+	}
 }
 
 type diagramOutput struct {
